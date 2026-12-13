@@ -22,7 +22,7 @@ function allowed(act,id=''){
 // Only bounded JPEG data is accepted; images inherit the clue row's existing read policy.
 function clueImageExtras(p){const image=p?.image;return typeof image==='string'&&image.length<=160000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(image)?{image}:{};}
 function clean(kind,p){p=p&&typeof p==='object'?p:{};if(kind==='campaigns')return {name:str(p.name,'Untitled'),era:str(p.era),location:str(p.location),desc:str(p.desc),status:str(p.status,'Active'),act:Math.max(1,Math.min(5,Math.floor(num(p.act,1)))),clock:str(p.clock).slice(0,80),...mapExtras(p)};
- if(kind==='investigators'){let stats={},skills={};for(const k of STAT)stats[k]=clamp(num(p.stats?.[k],50),1,99);for(const [k,v] of Object.entries(p.skills||{}))if(k.length<150&&!['__proto__','constructor','prototype'].includes(k))skills[k]=clamp(num(v),0,99);return {name:str(p.name,'Unnamed'),occupation:str(p.occupation),age:num(p.age),residence:str(p.residence),stats,skills,hp:num(p.hp),san:num(p.san),mp:num(p.mp),luck:num(p.luck),backstory:str(p.backstory),inventory:str(p.inventory),notes:str(p.notes),...tokenExtras(p)}}
+ if(kind==='investigators'){let stats={},skills={};for(const k of STAT)stats[k]=clamp(num(p.stats?.[k],50),1,99);for(const [k,v] of Object.entries(p.skills||{}))if(k.length<150&&!['__proto__','constructor','prototype'].includes(k))skills[k]=clamp(num(v),0,99);return {name:str(p.name,'Unnamed'),occupation:str(p.occupation),age:num(p.age),residence:str(p.residence),stats,skills,hp:num(p.hp),san:num(p.san),mp:num(p.mp),luck:num(p.luck),backstory:str(p.backstory),inventory:str(p.inventory),notes:str(p.notes),...tokenExtras(p),...portraitExtras(p)}}
  if(kind==='clues')return {title:str(p.title,'Untitled'),kind:str(p.kind,'Other'),status:str(p.status,'Open'),source:str(p.source),desc:str(p.desc),links:Array.isArray(p.links)?p.links.filter(v=>typeof v==='string'):[],...(Number.isFinite(p.act)?{act:p.act}:{}),...clueImageExtras(p)};
  if(kind==='sessions')return {title:str(p.title,'Untitled'),date:str(p.date),summary:str(p.summary),next:str(p.next)};
  if(kind==='rolls')return {label:str(p.label,'Roll'),target:p.target===null?null:num(p.target),value:num(p.value),outcome:str(p.outcome),details:str(p.details),time:str(p.time),rolledAt:str(p.rolledAt),rollerName:str(p.rollerName).slice(0,60)};
@@ -79,3 +79,6 @@ function startLive(gen){stopLive();liveLast=Date.now();const account=user.id;try
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)scheduleLive(authGeneration)});
 window.addEventListener('online',()=>{if(user)scheduleLive(authGeneration)});
+
+// Keep the portrait bounded so it fits the existing JSON record size limit.
+function portraitExtras(p){const v=p?.profilePortrait;return typeof v==='string'&&v.length<=60000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?{profilePortrait:v}:{}}
