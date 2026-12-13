@@ -63,7 +63,7 @@ async function importPack(file){if(!file||!user||busy)return;busy=true;let cid=n
 let liveChannel=null,liveConnected=false,liveDirty=false,liveLast=0,liveWake=null;
 function stopLive(){clearInterval(refreshTimer);clearTimeout(liveWake);refreshTimer=null;liveWake=null;liveDirty=false;liveConnected=false;liveLast=0;if(liveChannel){db.removeChannel(liveChannel).catch(()=>{});liveChannel=null}}
 function scheduleLive(gen){if(gen!==authGeneration||!user)return;liveDirty=true;clearTimeout(liveWake);liveWake=setTimeout(()=>refreshLive(gen),150)}
-async function refreshLive(gen){if(gen!==authGeneration||!user||busy||loading||document.hidden||mapDrag)return;
+async function refreshLive(gen){if(gen!==authGeneration||!user||busy||loading||document.hidden||mapDrag||vttDrag||vttBusy)return;
  const diceOpen=!!$('#diceForm');if(!diceOpen&&($('#modal').classList.contains('open')||document.activeElement?.matches('input,textarea,select')))return;
  if(!liveDirty&&Date.now()-liveLast<(liveConnected?15000:4000))return;
  liveDirty=false;loading=true;
