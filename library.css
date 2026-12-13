@@ -18,3 +18,18 @@
 .library-board .evidence-origin-unknown .evidence-paper{fill:#e6e4dc;stroke:#8c9188}
 .evidence-paper-key{width:17px;height:13px;display:inline-block;border:1px solid #a99572;border-radius:2px;background:#f2e4c8}
 .evidence-paper-key.player{background:#dcebf1;border-color:#537d95}
+
+/* Campaign cover artwork and ribbon bookmarks, scoped to the library. */
+.status-active{--ribbon:#a9403b;--status-ink:#f9e3c7}.status-completed{--ribbon:#bc9850;--status-ink:#231d11}.status-paused{--ribbon:#657e9b;--status-ink:#fff0d9}.status-planning{--ribbon:#72866b;--status-ink:#fff0d9}
+.campaign-book .book-cover{position:relative;isolation:isolate;padding-top:28px;padding-bottom:8px;gap:4px;background:linear-gradient(180deg,#11181122,transparent 45%,#12191133)}
+.campaign-book .book-cover>*:not(.campaign-cover-art){position:relative;z-index:1;flex-shrink:0}
+.campaign-book .book-cover strong{flex-shrink:1!important;min-height:0;-webkit-line-clamp:5;font-size:14px;text-shadow:0 1px 3px #0009}
+.campaign-cover-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:-2;pointer-events:none}
+.campaign-book.has-cover-art .book-cover:after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#101711bd 0%,#10171115 30%,#1017113d 43%,#101711e8 69%,#101711f2 100%)}
+.campaign-book.has-cover-art .book-ornament{opacity:.72;text-shadow:0 2px 6px #000}
+.campaign-book.has-cover-art .book-cover{border-color:#e0ba6ea6}
+.campaign-bookmark{position:absolute;right:12px;top:-5px;width:22px;height:37px;display:grid;place-items:start center;padding-top:5px;z-index:3;background:linear-gradient(90deg,#0003,transparent 35%,#fff2 60%,#0002),var(--ribbon);color:var(--status-ink);font:700 13px/1.2 system-ui;clip-path:polygon(0 0,100% 0,100% 100%,50% 77%,0 100%);filter:drop-shadow(1px 2px 1px #0007)}
+.campaign-book .book-status-label{color:#f5dfb7;font-size:9px;font-weight:700;letter-spacing:.03em;text-shadow:0 1px 3px #0009}
+.library-status-legend{display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap;margin:10px 0 22px;color:var(--muted);font-size:11px}.library-status-legend span{display:inline-flex;align-items:center;gap:5px}.library-status-legend i{font:700 10px/1.2 system-ui;width:14px;height:18px;text-align:center;padding-top:2px;background:var(--ribbon);color:var(--status-ink);clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)}
+.campaign-status-tag{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--ribbon);border-radius:4px;padding:4px 9px;margin-top:12px;color:#f4e4c2;background:#18221bee;font-size:11px;letter-spacing:.05em;text-transform:uppercase;font-weight:700}.campaign-status-tag>span{color:var(--ribbon)}.campaign-status-tag.status-completed{color:#e6c77e;border:2px double #bc9850;letter-spacing:.11em}
+@media(max-width:650px){.campaign-book .book-cover{padding-top:24px;padding-bottom:5px;gap:2px}.campaign-book .book-cover strong{font-size:12px;-webkit-line-clamp:4}.campaign-book .book-ornament{font-size:19px}.campaign-bookmark{height:30px;width:18px;right:10px;padding-top:3px;font-size:11px}.campaign-book .book-kicker{font-size:7px}.campaign-book .book-status-label{font-size:8px}}
