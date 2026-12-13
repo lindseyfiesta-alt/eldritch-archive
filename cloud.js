@@ -19,8 +19,8 @@ function allowed(act,id=''){
  if(['import','confirm-import'].includes(act))return false;
  return !!state.active;
 }
-function clean(kind,p){p=p&&typeof p==='object'?p:{};if(kind==='campaigns')return {name:str(p.name,'Untitled'),era:str(p.era),location:str(p.location),desc:str(p.desc),status:str(p.status,'Active'),act:Math.max(1,Math.min(5,Math.floor(num(p.act,1)))),clock:str(p.clock).slice(0,80)};
- if(kind==='investigators'){let stats={},skills={};for(const k of STAT)stats[k]=clamp(num(p.stats?.[k],50),1,99);for(const [k,v] of Object.entries(p.skills||{}))if(k.length<150&&!['__proto__','constructor','prototype'].includes(k))skills[k]=clamp(num(v),0,99);return {name:str(p.name,'Unnamed'),occupation:str(p.occupation),age:num(p.age),residence:str(p.residence),stats,skills,hp:num(p.hp),san:num(p.san),mp:num(p.mp),luck:num(p.luck),backstory:str(p.backstory),inventory:str(p.inventory),notes:str(p.notes)}}
+function clean(kind,p){p=p&&typeof p==='object'?p:{};if(kind==='campaigns')return {name:str(p.name,'Untitled'),era:str(p.era),location:str(p.location),desc:str(p.desc),status:str(p.status,'Active'),act:Math.max(1,Math.min(5,Math.floor(num(p.act,1)))),clock:str(p.clock).slice(0,80),...mapExtras(p)};
+ if(kind==='investigators'){let stats={},skills={};for(const k of STAT)stats[k]=clamp(num(p.stats?.[k],50),1,99);for(const [k,v] of Object.entries(p.skills||{}))if(k.length<150&&!['__proto__','constructor','prototype'].includes(k))skills[k]=clamp(num(v),0,99);return {name:str(p.name,'Unnamed'),occupation:str(p.occupation),age:num(p.age),residence:str(p.residence),stats,skills,hp:num(p.hp),san:num(p.san),mp:num(p.mp),luck:num(p.luck),backstory:str(p.backstory),inventory:str(p.inventory),notes:str(p.notes),...tokenExtras(p)}}
  if(kind==='clues')return {title:str(p.title,'Untitled'),kind:str(p.kind,'Other'),status:str(p.status,'Open'),source:str(p.source),desc:str(p.desc),links:Array.isArray(p.links)?p.links.filter(v=>typeof v==='string'):[],...(Number.isFinite(p.act)?{act:p.act}:{})};
  if(kind==='sessions')return {title:str(p.title,'Untitled'),date:str(p.date),summary:str(p.summary),next:str(p.next)};
  if(kind==='rolls')return {label:str(p.label,'Roll'),target:p.target===null?null:num(p.target),value:num(p.value),outcome:str(p.outcome),details:str(p.details),time:str(p.time),rolledAt:str(p.rolledAt),rollerName:str(p.rollerName).slice(0,60)};
@@ -63,7 +63,7 @@ async function importPack(file){if(!file||!user||busy)return;busy=true;let cid=n
 let liveChannel=null,liveConnected=false,liveDirty=false,liveLast=0,liveWake=null;
 function stopLive(){clearInterval(refreshTimer);clearTimeout(liveWake);refreshTimer=null;liveWake=null;liveDirty=false;liveConnected=false;liveLast=0;if(liveChannel){db.removeChannel(liveChannel).catch(()=>{});liveChannel=null}}
 function scheduleLive(gen){if(gen!==authGeneration||!user)return;liveDirty=true;clearTimeout(liveWake);liveWake=setTimeout(()=>refreshLive(gen),150)}
-async function refreshLive(gen){if(gen!==authGeneration||!user||busy||loading||document.hidden)return;
+async function refreshLive(gen){if(gen!==authGeneration||!user||busy||loading||document.hidden||mapDrag)return;
  const diceOpen=!!$('#diceForm');if(!diceOpen&&($('#modal').classList.contains('open')||document.activeElement?.matches('input,textarea,select')))return;
  if(!liveDirty&&Date.now()-liveLast<(liveConnected?15000:4000))return;
  liveDirty=false;loading=true;
