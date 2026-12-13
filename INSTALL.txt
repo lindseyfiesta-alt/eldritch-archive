@@ -1,0 +1,35 @@
+ELDRITCH ARCHIVE — LIBRARY & EVIDENCE UPDATE (library7)
+
+1. In your EXISTING Supabase project's SQL Editor, run library-setup.sql once.
+   This is additive and can be rerun. It does not reset existing data.
+   Do not run the original setup.sql again.
+2. Upload only these six website files to the root of the main GitHub branch:
+   app.js, cloud.js, index.html, start.js, library.js, library.css.
+   Keep config.js and all other files (play.js, play.css, vtt.js,
+   archive-home.css, archive-banner.svg, etc.) intact.
+3. Wait for GitHub Pages' deployment to succeed. Open the site with
+   ?v=library7, and force-refresh (Ctrl+Shift+R).
+
+HOW TO USE
+- Library: two general handbooks plus one clickable book per campaign.
+- Campaign home: original campaign details, clock, evidence and party; Keeper
+  can customize the public banner and see joined accounts with character names.
+- Roster: joined membership is not live online status; historical join dates are
+  unknown. Identifying account email/name is visible only to the campaign Keeper.
+- Evidence: use Connect on a visible clue, select another clue, and add a string.
+  Black = Keeper, red = player, gray = legacy (unattributed). Pins are gold for
+  Keeper clues and assigned colors for player-created clues. Private Keeper
+  connections use dashed lines and stay hidden from players. All participants
+  can connect visible clues regardless of clue ownership and remove their own strings.
+- Banners are public to the campaign only; never upload a spoiler banner.
+- General guide books contain concise original rules references, not private
+  scenario notes or the full campaign-specific handbooks.
+
+TESTING / LIMITATIONS
+Local Chromium tests used simulated campaign records and verified shelf navigation,
+roster and banner form, evidence colors, hidden-clue and ownership UI restrictions,
+and mobile layout. Live Supabase SQL and two-account syncing have not been tested.
+Existing links are kept as read-only gray legacy connections because the old format
+had no reliable author attribution. New links have independent authors. The existing
+Export backup does not include the new auxiliary tables (banners and strings), or
+map images. Keep originals; do not treat that export as a complete database backup.
