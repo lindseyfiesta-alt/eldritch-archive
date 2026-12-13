@@ -23,7 +23,7 @@ function clean(kind,p){p=p&&typeof p==='object'?p:{};if(kind==='campaigns')retur
  if(kind==='investigators'){let stats={},skills={};for(const k of STAT)stats[k]=clamp(num(p.stats?.[k],50),1,99);for(const [k,v] of Object.entries(p.skills||{}))if(k.length<150&&!['__proto__','constructor','prototype'].includes(k))skills[k]=clamp(num(v),0,99);return {name:str(p.name,'Unnamed'),occupation:str(p.occupation),age:num(p.age),residence:str(p.residence),stats,skills,hp:num(p.hp),san:num(p.san),mp:num(p.mp),luck:num(p.luck),backstory:str(p.backstory),inventory:str(p.inventory),notes:str(p.notes)}}
  if(kind==='clues')return {title:str(p.title,'Untitled'),kind:str(p.kind,'Other'),status:str(p.status,'Open'),source:str(p.source),desc:str(p.desc),links:Array.isArray(p.links)?p.links.filter(v=>typeof v==='string'):[],...(Number.isFinite(p.act)?{act:p.act}:{})};
  if(kind==='sessions')return {title:str(p.title,'Untitled'),date:str(p.date),summary:str(p.summary),next:str(p.next)};
- if(kind==='rolls')return {label:str(p.label,'Roll'),target:p.target===null?null:num(p.target),value:num(p.value),outcome:str(p.outcome),details:str(p.details),time:str(p.time)};
+ if(kind==='rolls')return {label:str(p.label,'Roll'),target:p.target===null?null:num(p.target),value:num(p.value),outcome:str(p.outcome),details:str(p.details),time:str(p.time),rolledAt:str(p.rolledAt),rollerName:str(p.rollerName).slice(0,60)};
  return p;
 }
 function payload(kind,x){return clean(kind,x)}
@@ -34,13 +34,13 @@ async function readAll(table){let rows=[];for(let offset=0;;offset+=500){let {da
 async function pull(prefer=null){if(!user)return;const gen=authGeneration;const [cs,items]=await Promise.all([readAll('ea_campaigns'),readAll('ea_items')]);if(gen!==authGeneration||!user)return;
  const prevActive=state.active, next=blank(), newBase=new Map(), newGuides=new Map();
  for(const c of cs){const p=clean('campaigns',c.payload),x={...p,id:c.id};next.campaigns.push(x);newBase.set('campaigns:'+c.id,{kind:'campaigns',campaign:c.id,id:c.id,owner:c.owner_id,version:c.version,secret:false,payload:p})}
- for(const r of items){if(r.kind==='guide'){if(r.secret&&cs.some(c=>c.id===r.campaign_id&&c.owner_id===user.id))newGuides.set(r.campaign_id,r.payload);continue}if(!next[r.kind])continue;const p=clean(r.kind,r.payload),x={...p,id:r.id,campaign:r.campaign_id,...(['clues','sessions'].includes(r.kind)?{secret:r.secret}:{})};next[r.kind].push(x);newBase.set(r.kind+':'+r.id,{kind:r.kind,campaign:r.campaign_id,id:r.id,owner:r.author_id,version:r.version,secret:r.secret,payload:p})}
- next.active=[prefer,prevActive,next.campaigns[0]?.id].find(id=>next.campaigns.some(c=>c.id===id))||null;if(next.active!==prevActive)preview=false;
+ for(const r of items){if(r.kind==='guide'){if(r.secret&&cs.some(c=>c.id===r.campaign_id&&c.owner_id===user.id))newGuides.set(r.campaign_id,r.payload);continue}if(!next[r.kind])continue;const p=clean(r.kind,r.payload),x={...p,id:r.id,campaign:r.campaign_id,...(['clues','sessions','rolls'].includes(r.kind)?{secret:r.secret}:{})};next[r.kind].push(x);newBase.set(r.kind+':'+r.id,{kind:r.kind,campaign:r.campaign_id,id:r.id,owner:r.author_id,version:r.version,secret:r.secret,payload:p})}
+ next.active=[prefer,prevActive,next.campaigns[0]?.id].find(id=>next.campaigns.some(c=>c.id===id))||null;if(next.active!==prevActive){preview=false;lastRoll=null;clearRollNotices()}
  // Do not replace a form or unsaved text on background refresh. The caller handles this guard.
  const changed=JSON.stringify([...base])!==JSON.stringify([...newBase])||JSON.stringify([...guides])!==JSON.stringify([...newGuides])||next.active!==prevActive;
- state=next;base=newBase;guides=newGuides;if(changed||loading)render();setBlocked(false);syncText((liveConnected?'Live · ':'Cloud synced · ')+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+ const prior=base;state=next;base=newBase;guides=newGuides;if(changed||loading)render();if(prevActive===next.active&&prior.has('campaigns:'+next.active))notifyNewRolls(prior);setBlocked(false);syncText((liveConnected?'Live · ':'Cloud synced · ')+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}));
 }
-function snapshot(){const m=new Map();for(const k of kinds)for(const x of state[k])m.set(k+':'+x.id,{kind:k,id:x.id,campaign:k==='campaigns'?x.id:x.campaign,payload:payload(k,x),secret:['clues','sessions'].includes(k)&&!!x.secret});return m}
+function snapshot(){const m=new Map();for(const k of kinds)for(const x of state[k])m.set(k+':'+x.id,{kind:k,id:x.id,campaign:k==='campaigns'?x.id:x.campaign,payload:payload(k,x),secret:['clues','sessions','rolls'].includes(k)&&!!x.secret});return m}
 async function commitChanges(){if(!user||busy||loading)return;const next=snapshot(), changed=[], campaignOps=[];for(const [key,x] of next){const old=base.get(key);if(!old||JSON.stringify(old.payload)!==JSON.stringify(x.payload)||old.secret!==x.secret){if(x.kind==='campaigns')campaignOps.push({x,old});else changed.push({op:old?'update':'insert',id:x.id,campaign_id:x.campaign,kind:x.kind,secret:x.secret,payload:x.payload,expected:old?.version??null})}}
  for(const [key,old] of base)if(!next.has(key)){if(old.kind==='campaigns')campaignOps.push({x:old,old,remove:true});else if(next.has('campaigns:'+old.campaign))changed.push({op:'delete',id:old.id,campaign_id:old.campaign,kind:old.kind,secret:old.secret,expected:old.version})}
  if(!changed.length&&!campaignOps.length)return;busy=true;syncText('Saving to cloud…');const wanted=state.active;
@@ -64,7 +64,7 @@ let liveChannel=null,liveConnected=false,liveDirty=false,liveLast=0,liveWake=nul
 function stopLive(){clearInterval(refreshTimer);clearTimeout(liveWake);refreshTimer=null;liveWake=null;liveDirty=false;liveConnected=false;liveLast=0;if(liveChannel){db.removeChannel(liveChannel).catch(()=>{});liveChannel=null}}
 function scheduleLive(gen){if(gen!==authGeneration||!user)return;liveDirty=true;clearTimeout(liveWake);liveWake=setTimeout(()=>refreshLive(gen),150)}
 async function refreshLive(gen){if(gen!==authGeneration||!user||busy||loading||document.hidden)return;
- if($('#modal').classList.contains('open')||document.activeElement?.matches('input,textarea,select'))return;
+ const diceOpen=!!$('#diceForm');if(!diceOpen&&($('#modal').classList.contains('open')||document.activeElement?.matches('input,textarea,select')))return;
  if(!liveDirty&&Date.now()-liveLast<(liveConnected?15000:4000))return;
  liveDirty=false;loading=true;
  try{await pull();if(gen===authGeneration)liveLast=Date.now()}
