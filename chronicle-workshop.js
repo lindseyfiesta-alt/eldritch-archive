@@ -6,7 +6,7 @@ function cwDestinations(){return state.campaigns.filter(c=>!cwCompleted(c))}
 function cwRecords(src,dst){
  if(!user||preview||!cwSources().some(c=>c.id===src)||!cwDestinations().some(c=>c.id===dst))return [];
  const own=(k,x)=>base.get(k+':'+x.id)?.owner===user.id, keeper=isKeeper(src)&&isKeeper(dst), records=[];
- for(const x of state.investigators.filter(x=>x.campaign===src&&own('investigators',x)))records.push({kind:'investigators',id:x.id,title:x.name,detail:x.archetype?'Template-linked character · select its archetype too if available':'Character sheet · stats, skills, equipment and portrait'});
+ for(const x of state.investigators.filter(x=>canCreateInvestigator(dst)&&x.campaign===src&&own('investigators',x)))records.push({kind:'investigators',id:x.id,title:x.name,detail:x.archetype?'Template-linked character · select its archetype too if available':'Character sheet · stats, skills, equipment and portrait'});
  if(keeper){
   for(const x of state.clues.filter(x=>x.campaign===src&&own('clues',x)))records.push({kind:'clues',id:x.id,title:x.title,detail:'Clue · imported hidden, open, without strings or notes'});
   if(stAccount===user.id&&!stError){
@@ -20,7 +20,7 @@ function cwRecords(src,dst){
 const cwTypes=[['archetype','Archetypes'],['clues','Evidence'],['investigators','Investigators'],['handout','Handouts'],['objective','Mission objectives']];
 function cwUpdate(f){const src=f.elements.source.value,dst=f.elements.destination.value,records=cwRecords(src,dst),box=f.querySelector('#cwRecords');
  box.innerHTML=cwTypes.map(([kind,label])=>{const rows=records.filter(r=>r.kind===kind);return rows.length?`<section class="cw-group"><h3>${label} <span class="tag">${rows.length}</span></h3>${rows.map(r=>`<label class="cw-record"><input type="checkbox" data-cw-kind="${r.kind}" data-cw-id="${esc(r.id)}"><span><strong>${esc(r.title)}</strong><small>${esc(r.detail)}</small></span></label>`).join('')}</section>`:''}).join('')||'<p class="muted">No eligible materials in this combination. Players can reuse only their own investigators; other materials require Keeper ownership of both campaigns.</p>';
- f.querySelector('#cwHealth').hidden=!records.some(r=>r.kind==='investigators');cwCount(f);
+ if(!canCreateInvestigator(dst))box.insertAdjacentHTML('afterbegin','<p class="muted">Character creation is closed in the destination campaign. Investigator copies are unavailable.</p>');f.querySelector('#cwHealth').hidden=!records.some(r=>r.kind==='investigators');cwCount(f);
 }
 function cwCount(f){const n=f.querySelectorAll('[data-cw-kind]:checked').length;f.querySelector('#cwCount').textContent=`${n} selected · maximum 50 per copy`;f.querySelector('button[type=submit]').disabled=n===0||n>50||busy;}
 function cwOpen(preferred=''){

@@ -3,6 +3,7 @@
 const wizardLabels=['Archetype','Identity','Skills','Review'];
 function wizardCreateInvestigator(){
  if(!user||!campaign()||preview||busy||loading||!canEdit('investigators',''))return;
+ if(!canCreateInvestigator()){deskResume=null;toast(creationClosedMessage());return;}
  deskBeforeWizard();
  const ids=stChoices();
  const choices=[['',null],...ids.map(id=>[id,stTemplate(id)])];
