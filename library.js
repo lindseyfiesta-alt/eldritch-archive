@@ -3,7 +3,7 @@
 let libraryData={banners:[],links:[],roster:[],positions:[],pins:[],notes:[],pinError:false,noteError:false,positionError:false,error:''};
 function libraryReset(){evidenceDrag=null;libraryData={banners:[],links:[],roster:[],positions:[],pins:[],notes:[],pinError:false,noteError:false,positionError:false,error:''}}
 async function libraryRead(){
- const settled=await Promise.allSettled([readAll('ea_campaign_banners'),readAll('ea_evidence_links'),rpc('ea_library_roster',{}),readAll('ea_evidence_positions'),readAll('ea_pin_preferences'),readAll('ea_clue_notes')]);
+ const settled=await Promise.allSettled([readAll('ea_campaign_banners'),readAll('ea_evidence_links'),readRpc('ea_library_roster',{}),readAll('ea_evidence_positions'),readAll('ea_pin_preferences'),readAll('ea_clue_notes')]);
  return {banners:settled[0].status==='fulfilled'?settled[0].value:[],links:settled[1].status==='fulfilled'?settled[1].value:[],roster:settled[2].status==='fulfilled'?settled[2].value:[],positions:settled[3].status==='fulfilled'?settled[3].value:[],positionError:settled[3].status==='rejected',pins:settled[4].status==='fulfilled'?settled[4].value:[],notes:settled[5].status==='fulfilled'?settled[5].value:[],pinError:settled[4].status==='rejected',noteError:settled[5].status==='rejected',error:settled.slice(0,3).some(x=>x.status==='rejected')?'Some library tools are unavailable. Ask the Keeper to check the library database setup.':''};
 }
 function libraryApply(next){const changed=JSON.stringify(libraryData)!==JSON.stringify(next);libraryData=next;return changed}

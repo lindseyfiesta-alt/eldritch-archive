@@ -3,7 +3,7 @@
 const provCats={tools:['Tools','⚒'],food:['Food & beverage','☕'],tech:['Technology','▣'],medical:['Medical supplies','✚'],clothing:['Clothing','♧'],books:['Books & documents','▤'],weapons:['Weapons','⚔'],survival:['Survival gear','⛺'],valuables:['Valuables','◆'],transport:['Transportation','▰'],quest:['Quest items','⚿'],misc:['Miscellaneous','◇']};
 const provResource={hp:'HP',san:'Sanity',luck:'Luck',mp:'Magic points'};
 let provData=[],provError='',provAccount=null,provSelected={},provFilter='all';
-async function provRead(){try{return {rows:await rpc('ea_prov_read',{}),error:''}}catch(e){return {rows:[],error:fail(e)}}}
+async function provRead(){try{return {rows:await readRpc('ea_prov_read',{}),error:''}}catch(e){return {rows:[],error:fail(e)}}}
 function provApply(v){const changed=provAccount!==user?.id||provError!==v.error||JSON.stringify(provData)!==JSON.stringify(v.rows);if(provAccount!==user?.id){provSelected={};provFilter='all'}provAccount=user?.id;provData=v.rows||[];provError=v.error;return changed}
 function provRows(kind,cid=state.active){return provAccount===user?.id?provData.filter(r=>r.kind===kind&&r.campaign_id===cid):[]}
 function provConfig(cid=state.active){return provRows('settings',cid)[0]?.body||{enabled:false,currency:'Dollars',symbol:'$',starting:0,trade:true}}

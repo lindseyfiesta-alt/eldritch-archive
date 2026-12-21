@@ -33,15 +33,77 @@ function payload(kind,x){return clean(kind,x)}
 function fail(e){return e?.message||String(e)}
 function syncText(t){document.querySelector('#syncLabel').textContent=t}
 async function rpc(name,args){const {data,error}=await db.rpc(name,args);if(error)throw error;return data}
-async function readAll(table){let rows=[];for(let offset=0;;offset+=500){let {data,error}=await db.from(table).select('*').order('id').range(offset,offset+499);if(error)throw error;rows.push(...data);if(data.length<500)return rows}}
-async function pull(prefer=null){if(!user)return;const gen=authGeneration;const [cs,items,extra,sessionExtra,provisionsExtra,deskExtra]=await Promise.all([readAll('ea_campaigns'),readAll('ea_items'),libraryRead(),stRead(),provRead(),deskRead()]);if(gen!==authGeneration||!user)return;
+// Bound read traffic per tab; writes still use the original RPC path and are
+// never replayed. Session generations prevent old-account results being reused.
+const archiveReadLimit=4, archiveReadTimeout=12000, archiveAuxTimeout=8000;
+let archiveReadActive=0,archiveReadQueue=[];
+function archiveDrainReads(){
+ while(archiveReadActive<archiveReadLimit&&archiveReadQueue.length){
+  const job=archiveReadQueue.shift();
+  if(job.generation!==authGeneration||!user){job.reject(Error('Session changed'));continue}
+  archiveReadActive++;
+  Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{archiveReadActive--;archiveDrainReads()});
+ }
+}
+function archiveReadOnce(build,generation,priority=false){
+ return new Promise((resolve,reject)=>{
+  const run=async()=>{
+   if(generation!==authGeneration||!user)throw Error('Session changed');
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),priority?archiveReadTimeout:archiveAuxTimeout);
+   try{
+    const response=await build().abortSignal(controller.signal);
+    if(generation!==authGeneration||!user)throw Error('Session changed');
+    if(response.error){const e=Error(response.error.message||'Database read failed');e.status=response.status||response.error.status;e.code=response.error.code;throw e}
+    return response.data;
+   }catch(e){if(controller.signal.aborted){const timeout=Error('Database request timed out');timeout.status=504;throw timeout}throw e}
+   finally{clearTimeout(timer)}
+  };
+  const job={generation,run,resolve,reject};
+  if(priority)archiveReadQueue.unshift(job);else archiveReadQueue.push(job);
+  archiveDrainReads();
+ });
+}
+function archiveTransient(e){return [0,502,503,504,520].includes(Number(e.status))||/network|failed to fetch|timeout|timed out|upstream|connection reset/i.test(e.message||'')}
+let archiveRetryBudget=0;
+async function archiveRead(build,{essential=false,generation=authGeneration}={}){
+ try{return await archiveReadOnce(build,generation,essential)}
+ catch(e){if(!essential||!archiveTransient(e)||generation!==authGeneration||!user||archiveRetryBudget<=0)throw e;
+  archiveRetryBudget--;await new Promise(r=>setTimeout(r,900+Math.random()*500));
+  return archiveReadOnce(build,generation,true);
+ }
+}
+async function readAll(table,{essential=false}={}){
+ const generation=authGeneration;let rows=[];
+ for(let offset=0;;offset+=500){
+  const data=await archiveRead(()=>db.from(table).select('*').order('id').range(offset,offset+499),{essential,generation});
+  if(!Array.isArray(data))throw Error('Invalid database response');
+  rows.push(...data);if(data.length<500)return rows;
+ }
+}
+// Only use this helper for explicitly read-only RPCs.
+function readRpc(name,args){return archiveRead(()=>db.rpc(name,args))}
+
+async function pull(prefer=null,onCore=null){if(!user)return;const gen=authGeneration;
+ // Capture the revision before fetching, not after; a newer signal must be
+ // retained for a follow-up read if it arrives during this snapshot.
+ const targetRevision=livePendingRevision;
+ liveDirty=false;archiveRetryBudget=onCore?2:0;
+ const core=Promise.all([readAll('ea_campaigns',{essential:true}),readAll('ea_items',{essential:true})]).then(data=>{if(gen===authGeneration&&user&&onCore)onCore(data[0].length);return data});
+ // On sign-in, give the essential records the full read budget before
+ // optional modules start; background snapshots run both groups together.
+ const extras=()=>Promise.all([libraryRead(),stRead(),provRead(),deskRead()]);
+ const [[cs,items],[extra,sessionExtra,provisionsExtra,deskExtra]]=await Promise.all([core,onCore?core.then(()=>{if(gen!==authGeneration||!user)throw Error('Session changed');return extras()}):extras()]);if(gen!==authGeneration||!user)return;
  const prevActive=state.active, next=blank(), newBase=new Map(), newGuides=new Map();
  for(const c of cs){const p=clean('campaigns',c.payload),access={joinsClosed:c.joins_closed===true,investigatorsClosed:c.investigators_closed===true,accessReady:typeof c.joins_closed==='boolean'&&typeof c.investigators_closed==='boolean'},x={...p,id:c.id,...access};next.campaigns.push(x);newBase.set('campaigns:'+c.id,{kind:'campaigns',campaign:c.id,id:c.id,owner:c.owner_id,version:c.version,secret:false,payload:p,...access})}
  for(const r of items){if(r.kind==='guide'){if(r.secret&&cs.some(c=>c.id===r.campaign_id&&c.owner_id===user.id))newGuides.set(r.campaign_id,r.payload);continue}if(!next[r.kind])continue;const p=clean(r.kind,r.payload),x={...p,id:r.id,campaign:r.campaign_id,...(['clues','sessions','rolls'].includes(r.kind)?{secret:r.secret}:{})};next[r.kind].push(x);newBase.set(r.kind+':'+r.id,{kind:r.kind,campaign:r.campaign_id,id:r.id,owner:r.author_id,version:r.version,secret:r.secret,payload:p})}
  next.active=[prefer,prevActive,next.campaigns[0]?.id].find(id=>next.campaigns.some(c=>c.id===id))||null;if(next.active!==prevActive){preview=false;lastRoll=null;clearRollNotices()}
  // Do not replace a form or unsaved text on background refresh. The caller handles this guard.
  const extraChanged=libraryApply(extra),sessionChanged=stApply(sessionExtra);const provChanged=provApply(provisionsExtra);const deskChanged=deskApply(deskExtra);const changed=extraChanged||sessionChanged||provChanged||deskChanged||JSON.stringify([...base])!==JSON.stringify([...newBase])||JSON.stringify([...guides])!==JSON.stringify([...newGuides])||next.active!==prevActive;
- const prior=base;state=next;base=newBase;guides=newGuides;if(changed||loading)render();stAfterPull();deskAttention();if(prevActive===next.active&&prior.has('campaigns:'+next.active))notifyNewRolls(prior);setBlocked(false);syncText((liveConnected?'Live · ':'Cloud synced · ')+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+ const prior=base;state=next;base=newBase;guides=newGuides;if(changed||loading)render();stAfterPull();deskAttention();if(prevActive===next.active&&prior.has('campaigns:'+next.active))notifyNewRolls(prior);setBlocked(false);
+ liveLast=Date.now();if(targetRevision!==null)liveRevision=targetRevision;
+ liveFailures=0;liveRetryAfter=0;
+ livePartial=!!(extra.error||extra.pinError||extra.noteError||extra.positionError||sessionExtra.error||provisionsExtra.error||deskExtra.error);
+ syncText(livePartial?'Core synced · some tools reconnecting':(liveConnected?'Live · ':'Cloud synced · ')+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}));
 }
 function snapshot(){const m=new Map();for(const k of kinds)for(const x of state[k])m.set(k+':'+x.id,{kind:k,id:x.id,campaign:k==='campaigns'?x.id:x.campaign,payload:payload(k,x),secret:['clues','sessions','rolls'].includes(k)&&!!x.secret});return m}
 async function commitChanges(){if(!user||busy||loading)return;const next=snapshot(), changed=[], campaignOps=[];for(const [key,x] of next){const old=base.get(key);if(!old||JSON.stringify(old.payload)!==JSON.stringify(x.payload)||old.secret!==x.secret){if(x.kind==='campaigns')campaignOps.push({x,old});else changed.push({op:old?'update':'insert',id:x.id,campaign_id:x.campaign,kind:x.kind,secret:x.secret,payload:x.payload,expected:old?.version??null})}}
@@ -63,20 +125,54 @@ async function importPack(file){if(!file||!user||busy)return;busy=true;let cid=n
 
 // Realtime carries only a revision number for the signed-in account. Fetch
 // authoritative records through RLS, including after hiding/deleting evidence.
+const liveProbeConnected=25000,liveProbeBackup=12000,liveFullInterval=60000,liveMinInterval=1800;
 let liveChannel=null,liveConnected=false,liveDirty=false,liveLast=0,liveWake=null;
-function stopLive(){clearInterval(refreshTimer);clearTimeout(liveWake);refreshTimer=null;liveWake=null;liveDirty=false;liveConnected=false;liveLast=0;if(liveChannel){db.removeChannel(liveChannel).catch(()=>{});liveChannel=null}}
-function scheduleLive(gen){if(gen!==authGeneration||!user)return;liveDirty=true;clearTimeout(liveWake);liveWake=setTimeout(()=>refreshLive(gen),150)}
+let liveRevision=null,livePendingRevision=null,liveLastProbe=0,liveFailures=0,liveRetryAfter=0,livePartial=false;
+function stopLive(){clearInterval(refreshTimer);clearTimeout(liveWake);refreshTimer=null;liveWake=null;liveDirty=false;liveConnected=false;liveLast=0;liveRevision=null;livePendingRevision=null;liveLastProbe=0;liveFailures=0;liveRetryAfter=0;livePartial=false;if(liveChannel){db.removeChannel(liveChannel).catch(()=>{});liveChannel=null}}
+function scheduleLive(gen,payload){if(gen!==authGeneration||!user)return;
+ const revision=payload?.new?.revision;if(revision!=null){livePendingRevision=String(revision);if(liveRevision===livePendingRevision)return}
+ liveDirty=true;clearTimeout(liveWake);liveWake=setTimeout(()=>refreshLive(gen),400);
+}
+async function probeLiveRevision(gen){
+ const account=user.id;
+ const row=await archiveRead(()=>db.from('ea_sync').select('revision').eq('user_id',account).maybeSingle(),{generation:gen});
+ if(gen!==authGeneration||!user)return false;
+ const revision=row?.revision==null?'none':String(row.revision);
+ // Don't overwrite a newer realtime revision if one arrived during the probe.
+ if(!liveDirty)livePendingRevision=revision;
+ return revision!==liveRevision;
+}
 async function refreshLive(gen){if(gen!==authGeneration||!user||busy||loading||document.hidden||mapDrag||vttDrag||vttBusy||evidenceDrag)return;
  const diceOpen=!!$('#diceForm');if(!diceOpen&&($('#modal').classList.contains('open')||document.activeElement?.matches('input,textarea,select')))return;
- if(!liveDirty&&Date.now()-liveLast<(liveConnected?15000:4000))return;
- liveDirty=false;loading=true;
- try{await pull();if(gen===authGeneration)liveLast=Date.now()}
- catch(e){if(gen===authGeneration){liveDirty=false;liveLast=Date.now();syncText('Sync unavailable · '+fail(e))}}
+ const now=Date.now();
+ if(now<liveRetryAfter||now-liveLast<liveMinInterval)return;
+ const fullDue=liveFailures>0&&liveDirty||now-liveLast>=(livePartial?20000:liveFullInterval);
+ const probeDue=now-liveLastProbe>=(liveConnected?liveProbeConnected:liveProbeBackup);
+ if(!liveDirty&&!fullDue&&!probeDue)return;
+ loading=true;
+ try{
+  if(liveDirty||fullDue){try{await pull()}catch(e){if(gen===authGeneration)liveDirty=true;throw e}}
+  else{
+   liveLastProbe=Date.now();
+   if(await probeLiveRevision(gen)||liveDirty){if(gen===authGeneration&&user){try{await pull()}catch(e){if(gen===authGeneration)liveDirty=true;throw e}}}
+   else if(gen===authGeneration){liveFailures=0;liveRetryAfter=0}
+  }
+ }catch(e){if(gen===authGeneration){
+  liveFailures=Math.min(liveFailures+1,4);liveLastProbe=0;
+  liveRetryAfter=Date.now()+Math.min(40000,5000*2**(liveFailures-1));
+  syncText('Sync unavailable · retrying automatically');
+ }}
  finally{if(gen===authGeneration)loading=false}
 }
-function startLive(gen){stopLive();liveLast=Date.now();const account=user.id;try{liveChannel=db.channel('archive-sync-'+account).on('postgres_changes',{event:'INSERT',schema:'public',table:'ea_sync',filter:'user_id=eq.'+account},()=>scheduleLive(gen)).on('postgres_changes',{event:'UPDATE',schema:'public',table:'ea_sync',filter:'user_id=eq.'+account},()=>scheduleLive(gen)).subscribe(status=>{if(gen!==authGeneration||!user)return;liveConnected=status==='SUBSCRIBED';syncText(liveConnected?'Live connected':'Reconnecting · backup sync active');if(liveConnected)scheduleLive(gen)})}catch(e){syncText('Live unavailable · backup sync active')}
- // Recover missed changes, and apply deferred updates after the current edit.
- refreshTimer=setInterval(()=>refreshLive(gen),500);
+function startLive(gen){
+ // Initial snapshot is complete; retain partial-error state for fast recovery.
+ const partial=livePartial;stopLive();livePartial=partial;liveLast=Date.now();liveLastProbe=Date.now();
+ const account=user.id;
+ try{liveChannel=db.channel('archive-sync-'+account).on('postgres_changes',{event:'INSERT',schema:'public',table:'ea_sync',filter:'user_id=eq.'+account},payload=>scheduleLive(gen,payload)).on('postgres_changes',{event:'UPDATE',schema:'public',table:'ea_sync',filter:'user_id=eq.'+account},payload=>scheduleLive(gen,payload)).subscribe(status=>{if(gen!==authGeneration||!user)return;liveConnected=status==='SUBSCRIBED';syncText(liveConnected?(livePartial?'Live · some tools reconnecting':'Live connected'):'Reconnecting · backup sync active');
+ // Probe shortly after connecting to catch changes between snapshot and subscription.
+ if(liveConnected)liveLastProbe=0;
+ })}catch(e){syncText('Live unavailable · backup sync active')}
+ refreshTimer=setInterval(()=>refreshLive(gen),750);
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)scheduleLive(authGeneration)});
 window.addEventListener('online',()=>{if(user)scheduleLive(authGeneration)});
